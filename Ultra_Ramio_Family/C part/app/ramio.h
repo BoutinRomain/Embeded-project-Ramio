@@ -24,15 +24,28 @@ typedef enum{
 	BUTTON_RIGHT,
 }button_type_e;
 
+typedef enum{
+	ENTITY_TYPE = 0,
+	CELL_X = 1,
+	CELL_Y = 2,
+	SUB_X = 3
+}entity_e;
+
 typedef struct{
+	uint8_t entity_type;
+	uint8_t life;
 	uint8_t cell_x;
 	uint8_t cell_y;
 	uint8_t sub_x;
 	uint8_t sub_y;
+	int8_t super_sub_x;
 	float vel_x;
 	float vel_y;
 	bool grounded;
-}player_t;
+	bool size;
+	bool loaded;
+
+}entity_t;
 
 void RAMIO_init(void);
 
