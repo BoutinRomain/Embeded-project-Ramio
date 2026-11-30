@@ -149,10 +149,11 @@ def load_level(level_id):
     return level_type, tiles, entities, blocks
 
 
-car_col = 3
-car_row = 3
-car_col_offset, car_row_offset = 0, 0
-car_size = 0
+NB_PLAYERS = 2
+# Joueur 0 = Ramio, joueur 1 = Guili (ordre identique a la trame envoyee par la STM32)
+players = [{"col": 3, "row": 3, "col_off": 0, "row_off": 0, "size": 0}
+           for _ in range(NB_PLAYERS)]
+local_id = 0    # joueur controle par CETTE carte (la camera le suit)
 
 
 def scale_up(surface, mult):
@@ -202,7 +203,7 @@ def draw(screen, board, textures, entities, entity_textures, scroll_x, backgroun
             else:
                 screen.blit(texture, position)
     draw_entities(screen, entities, entity_textures, scroll_x)
-    draw_Ramio_Guili(screen, textures, scroll_x)
+    draw_players(screen, textures, scroll_x)
 
 
 def draw_entities(screen, entities, entity_textures, scroll_x):
@@ -224,17 +225,20 @@ def draw_entities(screen, entities, entity_textures, scroll_x):
             screen.blit(texture, (screen_x, screen_y))
 
 
-def draw_Ramio_Guili(screen, textures, offset):
+def draw_players(screen, textures, offset):
     size = CELL_SIZE * ZOOM
-    position = ((car_col*size) + car_col_offset - offset, (15-car_row)*size - car_row_offset - size)
-    if car_size:
-        texture = textures.get(13)
-    else: texture = textures.get(11)
-    screen.blit(texture, position)
+    for pid, p in enumerate(players):
+        if pid == 0:
+            texture = textures.get(13 if p["size"] else 11)   # Ramio
+        else:
+            texture = textures.get(14 if p["size"] else 12)   # Guili
+        position = ((p["col"] * size) + p["col_off"] - offset,
+                    (15 - p["row"]) * size - p["row_off"] - size)
+        screen.blit(texture, position)
 
 
 def main():
-    global car_col, car_row, car_col_offset, car_row_offset, car_size
+    global local_id
     pygame.init()
 
     level_type, level, entities, blocks = load_level(LEVEL_ID)
@@ -262,7 +266,9 @@ def main():
     scroll_x = 0.0   # position de la "caméra" en pixels écran
     running = True
     nb_entities = len(entities)
-    frame_size = 6 + 4 * nb_entities + 1  # Score(1) + Ramio (5) + 4 octets par entité
+    # Score(1) + id local(1) + 5 octets par joueur + 4 octets par entité + compteur de blocs(1)
+    player_bytes = 2 + 5 * NB_PLAYERS
+    frame_size = player_bytes + 4 * nb_entities + 1
     score = 0
     rx_buffer = bytearray()
     specials = []
@@ -296,17 +302,22 @@ def main():
                 frame = rx_buffer[:total]
                 del rx_buffer[:total]
 
-                # --- Ramio : 5 octets ---
+                # --- Score + joueur local ---
                 score = frame[0]
-                car_col = frame[1]
-                car_row = frame[2]
-                car_col_offset = frame[3] * ZOOM
-                car_row_offset = frame[4] * ZOOM
-                car_size = frame[5]
+                local_id = frame[1]
+
+                # --- Joueurs : 5 octets chacun (col, row, sub_x, sub_y, size) ---
+                for pid in range(NB_PLAYERS):
+                    base = 2 + 5 * pid
+                    players[pid]["col"] = frame[base]
+                    players[pid]["row"] = frame[base + 1]
+                    players[pid]["col_off"] = frame[base + 2] * ZOOM
+                    players[pid]["row_off"] = frame[base + 3] * ZOOM
+                    players[pid]["size"] = frame[base + 4]
 
                 # --- Entités : 4 octets chacune ---
                 for i in range(nb_entities):
-                    base = 6 + 4 * i
+                    base = player_bytes + 4 * i
                     entity_pos[i] = (frame[base], frame[base + 1],
                                      frame[base + 2], frame[base + 3])
 
@@ -324,7 +335,8 @@ def main():
                 specials = [tuple(frame[blocks_end + 1 + 5 * i: blocks_end + 6 + 5 * i])
                         for i in range(special_count)]
 
-        ramio_world_x = car_col * size + car_col_offset     # Position de Ramio dans le monde, en pixels
+        me = players[local_id]                              # la caméra suit le joueur de CETTE carte
+        ramio_world_x = me["col"] * size + me["col_off"]    # Position du joueur dans le monde, en pixels
         screen_center_x = width / 2                         # Position du milieu de l'écran
         screen_quarter_x = width / 4                        # Position du quart de l'écran
         ramio_screen_x = ramio_world_x - scroll_x           # Position de Ramio à l'écran
