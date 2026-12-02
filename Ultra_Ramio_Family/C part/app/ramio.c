@@ -350,7 +350,7 @@ void RAMIO_process_main(void)
 					no_damage = INVINCIBLE;
 					previous_size = me->size;
 				}
-				if (previous_life != me->life){
+				if (previous_life != me->life || players[main_player].cell_y == 1){
 					no_damage = INVINCIBLE;
 					Respawn(me);
 					previous_life = me->life;
@@ -555,6 +555,10 @@ static void Move(entity_t* entity){
 			entity->sub_y = 0;
 			entity->vel_y = 0.0f;
 		}
+	}
+	if (entity->cell_y == 1 && entity->entity_type){
+		entity->loaded = 0;
+		entity->cell_x = 254;
 	}
 }
 
